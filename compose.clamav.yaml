@@ -1,0 +1,25 @@
+# Ajoute l'antivirus ClamAV à CVault :
+#   docker compose -f compose.yaml -f compose.clamav.yaml up -d
+# Le premier démarrage télécharge les signatures de ClamAV (quelques minutes, Internet nécessaire).
+# ClamAV est le seul service relié à Internet (pour ses mises à jour) ; l'API reste isolée.
+services:
+  api:
+    environment:
+      CVAULT_CLAMAV: tcp://clamav:3310
+    depends_on: {clamav: {condition: service_healthy}}
+
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    volumes:
+      - clamav-signatures:/var/lib/clamav
+    networks: [interne, exterieur]
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 300s
+
+volumes:
+  clamav-signatures: {}

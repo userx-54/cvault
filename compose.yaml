@@ -1,0 +1,145 @@
+# CVault - Docker Compose
+#
+#   docker compose up -d                   démarre CVault (API + page + tableau de bord + site de démo)
+#   docker compose up -d admin             démarre seulement le tableau de bord (et l'API)
+#   docker compose run --rm cvault status  état des services
+#   docker compose run --rm cvault --help  toutes les commandes
+#   docker compose down                    arrête tout
+#   ClamAV : docker compose -f compose.yaml -f compose.clamav.yaml up -d
+#
+# Sécurité : conteneurs en lecture seule, sans capacités Linux ni élévation de privilèges, utilisateur non
+# root ; l'API est sur un réseau interne sans Internet ; les ports ne sont ouverts que sur 127.0.0.1 ;
+# les clés sont générées automatiquement dans un volume privé (aucun fichier .env à gérer).
+name: cvault
+
+x-cvault: &cvault
+  image: ${CVAULT_IMAGE:-ghcr.io/userx-54/cvault}:${CVAULT_VERSION:-latest}
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  init: true
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+x-sante: &sante
+  interval: 15s
+  timeout: 5s
+  retries: 5
+  start_period: 30s
+
+services:
+  api:
+    <<: *cvault
+    build: {context: ., target: runtime}
+    command: ["api", "--hote", "0.0.0.0", "--port", "5000"]
+    environment:
+      CVAULT_CLAMAV: ${CVAULT_CLAMAV:-}
+      CVAULT_ADMIN_CLE: ${CVAULT_ADMIN_CLE:-}     # optionnel : routes /api/v1/quarantaine (en-tête X-Admin-Key)
+    volumes:
+      - quarantaine:/app/quarantine
+      - logs:/app/logs
+      - donnees:/app/donnees:ro
+      - cles:/app/cles
+    networks: [interne]
+    healthcheck:
+      <<: *sante
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/api/v1/sante', timeout=4)"]
+    deploy:
+      resources: {limits: {memory: 1g}}
+
+  page:
+    <<: *cvault
+    command: ["page", "--hote", "0.0.0.0"]
+    environment:
+      CVAULT_API_URL: http://api:5000
+    volumes:
+      - cles:/app/cles:ro
+    ports: ["127.0.0.1:8002:8002"]
+    networks: [interne, exterieur]
+    depends_on: {api: {condition: service_healthy}}
+    healthcheck:
+      <<: *sante
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/', timeout=4)"]
+    deploy:
+      resources: {limits: {memory: 256m}}
+
+  admin:
+    <<: *cvault
+    command: ["tableau-de-bord", "--hote", "0.0.0.0"]
+    volumes:
+      - quarantaine:/app/quarantine
+      - logs:/app/logs
+      - donnees:/app/donnees
+      - ./liberes:/app/liberes
+    ports: ["127.0.0.1:8001:8001"]
+    networks: [exterieur]      # indépendant de l'API : « docker compose up -d admin » ne démarre que lui
+    healthcheck:
+      <<: *sante
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/connexion', timeout=4)"]
+    deploy:
+      resources: {limits: {memory: 512m}}
+
+  demo:
+    <<: *cvault
+    command: ["site-demo", "--hote", "0.0.0.0"]
+    environment:
+      CVAULT_API_URL: http://api:5000
+    volumes:
+      - cles:/app/cles:ro
+      - depots:/app/depots
+    ports: ["127.0.0.1:8000:8000"]
+    networks: [interne, exterieur]
+    depends_on: {api: {condition: service_healthy}}
+    healthcheck:
+      <<: *sante
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=4)"]
+    deploy:
+      resources: {limits: {memory: 256m}}
+
+  # Outil en ligne de commande : docker compose run --rm cvault COMMANDE
+  cvault:
+    <<: *cvault
+    restart: "no"
+    profiles: [outils]
+    environment:
+      CVAULT_POSTE: ${COMPUTERNAME:-${HOSTNAME:-poste}}
+    tmpfs: ["/tmp", "/app/samples:mode=1777"]
+    volumes:
+      - quarantaine:/app/quarantine
+      - logs:/app/logs
+      - donnees:/app/donnees
+      - cles:/app/cles:ro
+      - ./liberes:/app/liberes
+      - ./reports:/app/reports
+      - ./demo:/app/demo
+    networks: [interne, exterieur]
+
+  # Tests automatiques : docker compose run --rm tests   (image construite depuis les sources)
+  tests:
+    <<: *cvault
+    image: ${CVAULT_IMAGE:-ghcr.io/userx-54/cvault}:${CVAULT_VERSION:-latest}-tests
+    build: {context: ., target: test}
+    restart: "no"
+    profiles: [tests]
+    environment:
+      CVAULT_POSTE: ${COMPUTERNAME:-${HOSTNAME:-poste}}
+    tmpfs: ["/tmp", "/app/samples:mode=1777", "/app/demo:mode=1777", "/app/logs:mode=1777",
+            "/app/quarantine:mode=1777", "/app/liberes:mode=1777", "/app/donnees:mode=1777"]
+    volumes:
+      - ./reports:/app/reports
+    network_mode: none
+
+networks:
+  interne:
+    internal: true      # aucun accès Internet : l'API ne peut rien envoyer ni télécharger
+  exterieur: {}
+
+volumes:
+  quarantaine: {}
+  logs: {}
+  donnees: {}
+  cles: {}
+  depots: {}

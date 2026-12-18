@@ -1,0 +1,186 @@
+# Intégration continue et publication de l'image Docker de CVault.
+#
+#   tests   tests automatiques + mesure de la précision (échoue si la détection baisse)
+#   image   construit l'image, la démarre avec Docker Compose et vérifie qu'elle fonctionne
+#           (services en bonne santé, un CV piégé refusé, un CV sain accepté), lance les tests dans
+#           l'image de test, puis publie l'image multi-architecture sur ghcr.io (branche main et tags vX.Y.Z)
+name: CI CVault
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+      - name: Mesure de la précision
+        env:
+          PYTHONPATH: src
+        run: python -m cvault evaluer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evaluation
+          path: reports/evaluation.*
+
+  image:
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Nom de l'image (en minuscules, comme l'exige Docker)
+        run: echo "IMAGE=ghcr.io/${OWNER,,}/cvault" >> "$GITHUB_ENV"
+        env:
+          OWNER: ${{ github.repository_owner }}
+
+      # Sources de détection ajoutées à l'image (non versionnées dans Git)
+      - name: Base MalwareBazaar (publiée dans la release « sources »)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download sources --pattern malwarebazaar.db --dir rules/listes \
+            || echo "::warning::base MalwareBazaar absente : l'image ne reconnaîtra que les empreintes de la liste locale"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Règles YARA-Forge
+        run: |
+          pip install yara-python==4.5.1
+          PYTHONPATH=src python -m cvault update --yara \
+            || echo "::warning::règles YARA-Forge non téléchargées : seules les règles du projet seront dans l'image"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,format=short
+
+      # 1. Image de l'architecture du runner, chargée localement pour la tester avant toute publication
+      - name: Construire l'image à tester
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runtime
+          load: true
+          tags: cvault:ci
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            REVISION=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Construire l'image de test
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: test
+          load: true
+          tags: cvault:ci-tests
+          cache-from: type=gha
+
+      - name: Tests dans l'image (lecture seule, sans réseau, comme chez l'utilisateur)
+        env:
+          CVAULT_IMAGE: cvault
+          CVAULT_VERSION: ci
+        run: mkdir -p reports && chmod 777 reports && docker compose run --rm tests
+
+      - name: Démarrer CVault avec Docker Compose
+        env:
+          CVAULT_IMAGE: cvault
+          CVAULT_VERSION: ci
+        run: |
+          mkdir -p liberes reports demo && chmod 777 liberes reports demo
+          docker compose up -d --wait --wait-timeout 180
+          docker compose ps
+      - name: Vérifier le fonctionnement
+        env:
+          CVAULT_IMAGE: cvault
+          CVAULT_VERSION: ci
+        run: |
+          docker compose run --rm cvault status | tee status.txt
+          grep -q "EN MARCHE  API" status.txt
+          docker compose run --rm cvault --help > /dev/null
+          docker compose run --rm cvault demo --sans-quarantaine > /dev/null
+          curl -fsS -F "fichiers=@demo/03_cv_piege.pdf" http://127.0.0.1:8002/ | grep -q "Fichier dangereux"
+          curl -fsS -F "fichiers=@demo/01_cv_sain.pdf" http://127.0.0.1:8002/ | grep -q "Aucune menace trouvée"
+          curl -fsS -F nom=Test -F email=t@x.ma -F "cv=@demo/03_cv_piege.pdf" http://127.0.0.1:8000/ | grep -q "Fichier refusé"
+          curl -fsS http://127.0.0.1:8001/connexion | grep -q "Bienvenue"
+          docker compose run --rm cvault scan /app/demo --sans-quarantaine --echec-si malveillant > /dev/null && exit 1 || test $? -eq 2
+          echo "CVault fonctionne"
+      - name: Journaux en cas d'échec
+        if: failure()
+        env:
+          CVAULT_IMAGE: cvault
+          CVAULT_VERSION: ci
+        run: docker compose logs --no-color | tail -n 200
+
+      # 2. Publication multi-architecture (PC Intel/AMD et Mac Apple Silicon), seulement sur main et les tags
+      - uses: docker/login-action@v3
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publier l'image
+        id: publier
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runtime
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            REVISION=${{ github.sha }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Publier l'image de test
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: test
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ steps.meta.outputs.version }}-tests,${{ env.IMAGE }}:latest-tests
+          cache-from: type=gha
+      - name: Attestation de provenance
+        if: github.event_name != 'pull_request'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.publier.outputs.digest }}
+          push-to-registry: true

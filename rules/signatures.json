@@ -1,0 +1,42 @@
+{
+  "version": 3,
+  "description": "Règles CVault. score = gravité (1-100) ; confiance = certaine / forte / moyenne / faible ; voir scoring.py",
+  "regles": [
+    {
+      "id": "SIG-01",
+      "nom": "Empreinte de fichier malveillant connu",
+      "type": "sha256",
+      "score": 100,
+      "confiance": "certaine",
+      "categorie": "signature",
+      "valeurs": [
+        "c1f57fbc489c57da7039500c32689c1e3758e2549ac6c076ed232f88ed15094d",
+        "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f"
+      ],
+      "fichiers": ["listes/*.txt", "listes/*.db"]
+    },
+    {
+      "id": "SIG-02",
+      "nom": "Motif malveillant connu",
+      "type": "motif",
+      "score": 80,
+      "confiance": "forte",
+      "categorie": "signature",
+      "valeurs": ["CVAULT-MARQUEUR-SUSPECT"]
+    },
+    {
+      "id": "SIG-03",
+      "nom": "Commande d'attaque connue",
+      "type": "motif_i",
+      "score": 60,
+      "confiance": "moyenne",
+      "categorie": "heuristique",
+      "famille": "commande",
+      "valeurs": [
+        "powershell -enc", "powershell -e ", "-encodedcommand", "powershell -w hidden",
+        "cmd.exe /c", "certutil -urlcache", "bitsadmin /transfer",
+        "mshta http", "rundll32 javascript:", "regsvr32 /s /n /u /i:http"
+      ]
+    }
+  ]
+}

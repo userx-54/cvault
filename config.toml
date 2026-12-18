@@ -1,0 +1,22 @@
+# Configuration de CVault (modifiable sans toucher au code)
+[detection]
+regles = "rules/signatures.json"
+seuil_suspect = 30          # score >= 30 : SUSPECT (à revoir par un humain)
+seuil_malveillant = 70      # score >= 70 : MALVEILLANT (à bloquer)
+taille_max = 104857600      # 100 Mo : les fichiers plus gros ne sont pas lus
+suivre_liens = false        # ne jamais suivre les liens symboliques
+ignorer = [".git", "__pycache__", "node_modules", "quarantine"]
+
+analyseurs = ["type", "pdf", "office", "pe", "archives"]   # analyseurs spécialisés activés
+yara_dossier = "rules/yara"      # règles YARA (.yar) ; YARA-Forge : python -m cvault update --yara
+clamav = ""                      # ex. "tcp://clamav:3310" (ou variable CVAULT_CLAMAV) ; vide = désactivé
+liste_blanche = "donnees/liste_blanche.txt"   # empreintes de fichiers connus comme sains
+
+[quarantaine]
+quarantaine_niveau = "suspect"   # isoler à partir de : "suspect", "malveillant" ou "aucun"
+quarantaine_retention_jours = 30 # conservation avant purge (python -m cvault quarantaine purger)
+# Clé de chiffrement : variable CVAULT_QUARANTAINE_CLE (base64, 32 octets) ; sinon quarantine/.cle
+
+[api]
+api_taille_max = 20971520        # 20 Mo par fichier envoyé à l'API
+# La clé d'API n'est PAS stockée ici : elle est lue dans la variable d'environnement CVAULT_API_CLE.

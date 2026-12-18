@@ -1,0 +1,12 @@
+# Mises à jour automatiques proposées chaque semaine (image de base, dépendances Python, actions GitHub)
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /
+    schedule: {interval: weekly}
+  - package-ecosystem: pip
+    directory: /
+    schedule: {interval: weekly}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}

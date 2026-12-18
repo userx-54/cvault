@@ -1,0 +1,24 @@
+# Seuls les fichiers utiles à l'image sont envoyés au moteur Docker.
+# Données locales et secrets : jamais dans l'image.
+.git
+.github
+.env
+**/__pycache__
+**/*.pyc
+quarantine/
+liberes/
+logs/
+reports/
+proofs/
+samples/
+demo/
+imports/
+donnees/
+cles/
+examples/depot_cv/depots/
+docs/
+*.md
+compose*.yaml
+rules/listes/*.txt
+rules/listes/*.tmp
+# rules/listes/malwarebazaar.db EST copiée : l'image contient la base des malwares connus
