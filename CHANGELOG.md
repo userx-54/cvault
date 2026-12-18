@@ -11,4 +11,5 @@ Première version publiée.
 - Score probabiliste (noisy-OR) avec gravité, confiance et une voix par famille ; seuils mesurés (30 et 70).
 - Quarantaine chiffrée AES-256-GCM avec cycle de vie, historique et contrôle d'intégrité.
 - API pour les applications, page « Vérifier un fichier », tableau de bord de l'administrateur.
-- Outil en ligne de commande `cvault` et installation avec Docker Compose ; image multi-architecture.
+- Outil en ligne de commande `cvault` et installation avec Docker Compose ; raccourcis `cvault` (Linux, macOS)
+  et `cvault.cmd` (Windows) ; image multi-architecture.

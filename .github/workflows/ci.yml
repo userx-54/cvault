@@ -68,7 +68,7 @@ jobs:
           python-version: "3.12"
       - name: Règles YARA-Forge
         run: |
-          pip install yara-python==4.5.1
+          pip install -r requirements.txt
           PYTHONPATH=src python -m cvault update --yara \
             || echo "::warning::règles YARA-Forge non téléchargées : seules les règles du projet seront dans l'image"
 
@@ -125,9 +125,10 @@ jobs:
           CVAULT_IMAGE: cvault
           CVAULT_VERSION: ci
         run: |
-          docker compose run --rm cvault status | tee status.txt
+          ./cvault status | tee status.txt
           grep -q "EN MARCHE  API" status.txt
-          docker compose run --rm cvault --help > /dev/null
+          ./cvault help > /dev/null
+          ./cvault scan demo --sans-quarantaine > /dev/null || test $? -eq 0
           docker compose run --rm cvault demo --sans-quarantaine > /dev/null
           curl -fsS -F "fichiers=@demo/03_cv_piege.pdf" http://127.0.0.1:8002/ | grep -q "Fichier dangereux"
           curl -fsS -F "fichiers=@demo/01_cv_sain.pdf" http://127.0.0.1:8002/ | grep -q "Aucune menace trouvée"

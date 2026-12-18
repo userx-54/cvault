@@ -1,0 +1,3 @@
+cvault      text eol=lf
+cvault.cmd  text eol=crlf
+*.sh        text eol=lf

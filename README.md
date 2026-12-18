@@ -21,14 +21,22 @@ Seul **[Docker](https://www.docker.com/products/docker-desktop/)** est nécessai
 macOS, Docker Engine sous Linux). L'image publiée contient tout : moteur, règles YARA, base d'empreintes. Les clés
 sont créées automatiquement au premier démarrage.
 
+Linux / macOS :
+
 ```
 mkdir cvault && cd cvault
-curl -fsSLO https://raw.githubusercontent.com/userx-54/cvault/main/compose.yaml
-docker compose up -d
+for f in compose.yaml compose.clamav.yaml cvault; do curl -fsSLO https://raw.githubusercontent.com/userx-54/cvault/main/$f; done
+chmod +x cvault
+./cvault start
 ```
 
-Sous Windows (PowerShell), remplacer la ligne `curl` par :
-`Invoke-WebRequest https://raw.githubusercontent.com/userx-54/cvault/main/compose.yaml -OutFile compose.yaml`
+Windows (PowerShell) :
+
+```
+mkdir cvault; cd cvault
+foreach ($f in "compose.yaml","compose.clamav.yaml","cvault.cmd") { Invoke-WebRequest https://raw.githubusercontent.com/userx-54/cvault/main/$f -OutFile $f }
+.\cvault start
+```
 
 | Page | Adresse | Pour qui |
 |---|---|---|
@@ -36,35 +44,37 @@ Sous Windows (PowerShell), remplacer la ligne `curl` par :
 | Tableau de bord | http://127.0.0.1:8001 | administrateur (mot de passe choisi à la première visite) |
 | Site de démonstration (dépôt de CV) | http://127.0.0.1:8000 | exemple d'intégration dans une application |
 
-Linux : créer d'abord les dossiers partagés avec la machine, `mkdir -p liberes reports demo`.
+Pour taper `cvault` depuis n'importe quel dossier, ajouter le dossier `cvault` au `PATH`. Sinon, l'appeler par
+son chemin (`./cvault` sous Linux et macOS, `.\cvault` dans PowerShell).
 
 ## Commandes
 
-Les mêmes sous Windows, macOS et Linux. Aide complète : `docker compose run --rm cvault --help`.
+`cvault` est un petit raccourci (`cvault` sous Linux et macOS, `cvault.cmd` sous Windows) : il traduit chaque
+commande en `docker compose` et tout s'exécute dans les conteneurs. Aide complète : `cvault help`.
 
-| Action | Commande |
-|---|---|
-| Tout démarrer | `docker compose up -d` |
-| Démarrer un seul service | `docker compose up -d page` · `admin` · `demo` · `api` |
-| **Voir ce qui tourne** | `docker compose run --rm cvault status` (ou `docker compose ps`) |
-| Tout arrêter | `docker compose down` |
-| **Mettre à jour** | `docker compose pull` puis `docker compose up -d` |
-| Analyser un dossier de la machine | `docker compose run --rm -v "CHEMIN:/analyse:ro" cvault scan /analyse` |
-| Démonstration (12 fichiers piégés inoffensifs, créés dans `demo/`) | `docker compose run --rm cvault demo` |
-| Jeu de test (5 fichiers inertes) | `docker compose run --rm cvault run` |
-| Mesurer la précision | `docker compose run --rm cvault evaluer` |
-| Quarantaine | `docker compose run --rm cvault quarantaine lister` (`details ID`, `liberer ID --motif "..."`, `supprimer ID --motif "..."`, `purger`) |
-| Contrôle d'intégrité de la quarantaine | `docker compose run --rm cvault verifier` |
-| Chercher une empreinte | `docker compose run --rm cvault chercher SHA256` |
-| Mot de passe administrateur oublié | `docker compose run --rm cvault reinitialiser-admin` |
-| Avec l'antivirus ClamAV | `docker compose -f compose.yaml -f compose.clamav.yaml up -d` |
-| Tests automatiques | `docker compose run --rm tests` |
-| Rapport de vérification (jeu de test + quarantaine + tests, dans `reports/preuves/`) | `docker compose run --rm tests preuve` |
-| Effacer toutes les données (quarantaine, journaux, mot de passe) | `docker compose down -v` |
+| Action | Commande courte | Équivalent Docker Compose |
+|---|---|---|
+| Tout démarrer | `cvault start` | `docker compose up -d` |
+| Démarrer un seul service | `cvault start admin` (`page`, `demo`, `api`) | `docker compose up -d admin` |
+| **Voir ce qui tourne** | `cvault status` | `docker compose run --rm cvault status` |
+| Ouvrir une page | `cvault open` · `cvault open admin` · `cvault open demo` | |
+| Tout arrêter | `cvault stop` | `docker compose down` |
+| **Mettre à jour** | `cvault update` | `docker compose pull` puis `docker compose up -d` |
+| Analyser un dossier ou un fichier | `cvault scan C:\Users\moi\Documents` | `docker compose run --rm -v "CHEMIN:/analyse:ro" cvault scan /analyse` |
+| Démonstration (12 fichiers piégés inoffensifs, créés dans `demo/`) | `cvault demo` | `docker compose run --rm cvault demo` |
+| Jeu de test (5 fichiers inertes) | `cvault run` | `docker compose run --rm cvault run` |
+| Mesurer la précision | `cvault evaluer` | `docker compose run --rm cvault evaluer` |
+| Quarantaine | `cvault quarantaine lister` (`details ID`, `liberer ID --motif "..."`, `supprimer ID --motif "..."`, `purger`) | `docker compose run --rm cvault quarantaine ...` |
+| Contrôle d'intégrité de la quarantaine | `cvault verifier` | `docker compose run --rm cvault verifier` |
+| Chercher une empreinte | `cvault chercher SHA256` | `docker compose run --rm cvault chercher SHA256` |
+| Mot de passe administrateur oublié | `cvault reinitialiser-admin` | `docker compose run --rm cvault reinitialiser-admin` |
+| Journaux | `cvault logs` · `cvault logs api` | `docker compose logs -f` |
+| Avec l'antivirus ClamAV | `cvault clamav` | `docker compose -f compose.yaml -f compose.clamav.yaml up -d` |
+| Tests automatiques | `cvault test` | `docker compose run --rm tests` |
+| Rapport de vérification (dans `reports/preuves/`) | `cvault preuve` | `docker compose run --rm tests preuve` |
+| Effacer toutes les données (quarantaine, journaux, mot de passe) | | `docker compose down -v` |
 
-`CHEMIN` est le dossier à analyser, par exemple `C:\Users\moi\Documents` ou `/home/moi/Documents`. Il est monté en
-**lecture seule** : CVault ne peut ni le modifier ni exécuter son contenu. Pour ClamAV, télécharger aussi
-[`compose.clamav.yaml`](compose.clamav.yaml).
+Le dossier analysé est monté en **lecture seule** : CVault ne peut ni le modifier ni exécuter son contenu.
 
 ## Intégrer CVault dans une application
 
@@ -184,8 +194,8 @@ quarantaine (libérer, supprimer, contrôle d'intégrité, purge), état du syst
 ```
 git clone https://github.com/userx-54/cvault.git && cd cvault
 docker compose build            # image d'exécution et image de test, depuis les sources
-docker compose run --rm tests   # tests automatiques
-docker compose up -d
+./cvault test                   # tests automatiques
+./cvault start
 ```
 
 Sans Docker (Python 3.12) : `pip install -r requirements-dev.txt`, puis `python -m pytest` et
@@ -206,6 +216,7 @@ dans Git : la télécharger depuis la release [`sources`](https://github.com/use
 | `src/cvault/statut.py`, `__main__.py` | outil en ligne de commande `cvault` |
 | `examples/depot_cv/` | exemple d'intégration (site de dépôt de CV) |
 | `Dockerfile`, `compose.yaml`, `compose.clamav.yaml` | image et déploiement |
+| `cvault`, `cvault.cmd` | commandes courtes (Linux / macOS, Windows) |
 | `.github/workflows/ci.yml` | tests, précision, image testée avec Docker Compose puis publiée |
 | `config.toml` | seuils, analyseurs, durée de conservation de la quarantaine |
 
@@ -219,8 +230,7 @@ publie `ghcr.io/userx-54/cvault:latest`. Les règles YARA-Forge sont télécharg
    `src/cvault/__init__.py`.
 2. `git commit` puis `git push` : l'image `latest` est mise à jour.
 3. Pour une version numérotée : `git tag v1.1.0 && git push --tags` → images `1.1.0`, `1.1` et `latest`.
-4. Les utilisateurs font `docker compose pull` puis `docker compose up -d` (ou fixent une version avec
-   `CVAULT_VERSION=1.1.0` dans un fichier `.env`).
+4. Les utilisateurs font `cvault update` (ou fixent une version avec `CVAULT_VERSION=1.1.0` dans un fichier `.env`).
 
 **Mettre à jour la base d'empreintes** : télécharger un export sur https://bazaar.abuse.ch/export/,
 l'importer (`PYTHONPATH=src python -m cvault update --malwarebazaar recent.csv`), remplacer le fichier dans la

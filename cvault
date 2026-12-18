@@ -1,0 +1,50 @@
+#!/bin/sh
+# cvault : commandes courtes pour CVault (Linux, macOS). Placer ce fichier à côté de compose.yaml.
+# Il ne fait que traduire vers « docker compose » ; tout s'exécute dans les conteneurs.
+set -e
+ici=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+dc() { docker compose --project-directory "$ici" -f "$ici/compose.yaml" "$@"; }
+
+ouvrir() {
+  case "$1" in page|"") url=http://127.0.0.1:8002 ;; admin) url=http://127.0.0.1:8001 ;; demo) url=http://127.0.0.1:8000 ;;
+    *) echo "cvault open page|admin|demo" >&2; exit 1 ;; esac
+  if command -v xdg-open >/dev/null 2>&1; then xdg-open "$url" >/dev/null 2>&1 &
+  elif command -v open >/dev/null 2>&1; then open "$url"; fi
+  echo "$url"
+}
+
+commande=${1:-help}
+[ $# -gt 0 ] && shift
+case "$commande" in
+  start)   dc up -d "$@" ;;
+  stop)    dc down ;;
+  restart) dc restart "$@" ;;
+  status)  dc run --rm cvault status ;;
+  update)  dc pull && dc up -d ;;
+  logs)    dc logs -f --tail 100 "$@" ;;
+  open)    ouvrir "$@" ;;
+  clamav)  docker compose --project-directory "$ici" -f "$ici/compose.yaml" -f "$ici/compose.clamav.yaml" up -d ;;
+  test)    dc run --rm tests ;;
+  preuve)  dc run --rm tests preuve ;;
+  scan)
+    if [ $# -eq 0 ] || [ ! -e "$1" ]; then echo "cvault scan DOSSIER_OU_FICHIER [options]" >&2; exit 1; fi
+    cible=$(CDPATH= cd -- "$(dirname -- "$1")" && pwd)/$(basename -- "$1"); shift
+    dc run --rm -v "$cible:/analyse/$(basename -- "$cible"):ro" cvault scan /analyse "$@" ;;
+  help|-h|--help)
+    cat <<'AIDE'
+Commandes courtes :
+  cvault start [service]   démarrer CVault (services : api, page, admin, demo)
+  cvault stop              tout arrêter
+  cvault status            état des services
+  cvault open [page|admin|demo]   ouvrir une page dans le navigateur
+  cvault scan CHEMIN       analyser un dossier ou un fichier (lecture seule)
+  cvault update            télécharger la dernière version et redémarrer
+  cvault logs [service]    journaux des services
+  cvault clamav            démarrer avec l'antivirus ClamAV
+  cvault test | preuve     tests automatiques | rapport de vérification
+  cvault COMMANDE          toute autre commande de l'outil (liste ci-dessous)
+
+AIDE
+    dc run --rm cvault --help ;;
+  *)       dc run --rm cvault "$commande" "$@" ;;
+esac

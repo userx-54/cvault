@@ -117,3 +117,18 @@ def test_cle_api_creee_une_seule_fois(tmp_path, monkeypatch):
     assert len(cle) == 48 and cle_api() == cle and cle_api(creer=True) == cle
     monkeypatch.setenv("CVAULT_API_CLE", "fixee")
     assert cle_api(creer=True) == "fixee"
+
+
+def test_journal_sur_la_console_si_dossier_en_lecture_seule(tmp_path, monkeypatch):
+    """Dans un conteneur en lecture seule sans volume de journaux, l'outil démarre quand même."""
+    import logging
+    from cvault import __main__ as m
+    monkeypatch.setattr(logging.getLogger("cvault"), "handlers", [])
+    lecture_seule = tmp_path / "ro"
+    lecture_seule.mkdir()
+    lecture_seule.chmod(0o500)
+    try:
+        log = m._setup_logging(lecture_seule / "logs")
+        assert isinstance(log.handlers[0], logging.StreamHandler) and not isinstance(log.handlers[0], logging.FileHandler)
+    finally:
+        lecture_seule.chmod(0o700)

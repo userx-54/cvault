@@ -68,13 +68,18 @@ NIVEAUX = {"suspect": (SUSPECT, MALVEILLANT), "malveillant": (MALVEILLANT,)}
 
 
 def _setup_logging(logs: Path) -> logging.Logger:
-    logs.mkdir(parents=True, exist_ok=True)
+    """Journal dans logs/cvault.log ; si le dossier n'est pas accessible en écriture (conteneur en lecture
+    seule sans volume de journaux, comme la page ou le site de démonstration), journal sur la console."""
     logger = logging.getLogger("cvault")
     logger.setLevel(logging.INFO)
     if not logger.handlers:
-        fh = logging.FileHandler(logs / "cvault.log", encoding="utf-8")
-        fh.setFormatter(logging.Formatter("%(asctime)s | %(levelname)s | %(message)s"))
-        logger.addHandler(fh)
+        try:
+            logs.mkdir(parents=True, exist_ok=True)
+            handler = logging.FileHandler(logs / "cvault.log", encoding="utf-8")
+        except OSError:
+            handler = logging.StreamHandler(sys.stderr)
+        handler.setFormatter(logging.Formatter("%(asctime)s | %(levelname)s | %(message)s"))
+        logger.addHandler(handler)
     return logger
 
 
