@@ -1,4 +1,4 @@
 -r requirements.txt
 pytest==8.3.3
 # fournit des programmes Windows sains (cli-64.exe) pour les tests de faux positifs
-setuptools==75.6.0
+setuptools==84.2.1
