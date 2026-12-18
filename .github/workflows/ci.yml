@@ -73,7 +73,7 @@ jobs:
             || echo "::warning::règles YARA-Forge non téléchargées : seules les règles du projet seront dans l'image"
 
       - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - uses: docker/metadata-action@v5
         id: meta
         with:
